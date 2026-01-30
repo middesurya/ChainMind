@@ -10,5 +10,12 @@ Specialized AI agents for DeFi intelligence:
 
 from .risk_analyst import RiskAnalystAgent
 from .whale_tracker import WhaleTrackerAgent
+from .sentiment_agent import SentimentAgent
+from .portfolio_agent import PortfolioAgent
 
-__all__ = ["RiskAnalystAgent", "WhaleTrackerAgent"]
+__all__ = [
+    "RiskAnalystAgent",
+    "WhaleTrackerAgent",
+    "SentimentAgent",
+    "PortfolioAgent",
+]
