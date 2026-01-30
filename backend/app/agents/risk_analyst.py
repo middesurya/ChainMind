@@ -10,6 +10,7 @@ Analyzes DeFi protocol risks using:
 from typing import Any
 from langchain_anthropic import ChatAnthropic
 from langchain.prompts import ChatPromptTemplate
+from app.core.config import settings
 
 
 RISK_ANALYST_PROMPT = """You are a DeFi Risk Analyst AI. Your job is to assess protocol risks
@@ -41,19 +42,35 @@ class RiskAnalystAgent:
 
     def __init__(self, retriever: Any = None):
         self.llm = ChatAnthropic(
-            model="claude-3-5-sonnet-20241022",
+            model="claude-sonnet-4-20250514",
             temperature=0,
+            anthropic_api_key=settings.ANTHROPIC_API_KEY,
         )
         self.retriever = retriever
         self.prompt = ChatPromptTemplate.from_template(RISK_ANALYST_PROMPT)
 
-    async def analyze(self, protocol: str, question: str) -> dict:
-        """Analyze a protocol's risk profile."""
+    async def analyze(self, query: str, question: str = None) -> str:
+        """Analyze a protocol's risk profile.
+        
+        Can be called as:
+        - analyze(query) - parses protocol from the query
+        - analyze(protocol, question) - explicit protocol and question
+        """
+        # If question is provided, use query as protocol name
+        if question:
+            protocol = query
+            full_question = question
+        else:
+            # Parse protocol from query
+            protocol = self._extract_protocol(query)
+            full_question = query
+        
         # Get relevant context from RAG
         context = ""
+        docs = []
         if self.retriever:
             docs = await self.retriever.aget_relevant_documents(
-                f"{protocol} {question}"
+                f"{protocol} {full_question}"
             )
             context = "\n\n".join([doc.page_content for doc in docs])
 
@@ -61,11 +78,23 @@ class RiskAnalystAgent:
         chain = self.prompt | self.llm
         response = await chain.ainvoke({
             "context": context,
-            "question": f"Analyze the risks of {protocol}. {question}",
+            "question": f"Analyze the risks of {protocol}. {full_question}",
         })
 
-        return {
-            "protocol": protocol,
-            "analysis": response.content,
-            "sources": [doc.metadata for doc in docs] if self.retriever else [],
-        }
+        return response.content
+    
+    def _extract_protocol(self, query: str) -> str:
+        """Extract protocol name from a natural language query."""
+        # Common DeFi protocols to look for
+        protocols = [
+            "aave", "uniswap", "compound", "curve", "lido", "makerdao", "maker",
+            "synthetix", "yearn", "convex", "balancer", "sushiswap", "pancakeswap",
+            "gmx", "dydx", "optimism", "arbitrum", "base", "polygon", "ethereum"
+        ]
+        
+        query_lower = query.lower()
+        for protocol in protocols:
+            if protocol in query_lower:
+                return protocol.capitalize()
+        
+        return "the protocol"
